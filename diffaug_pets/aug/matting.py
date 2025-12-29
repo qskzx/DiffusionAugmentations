@@ -17,23 +17,34 @@ def _trimap_as_uint8(trimap: Image.Image) -> np.ndarray:
     return t
 
 
-def mask_background_from_trimap(trimap: Image.Image, dilate: int = 7) -> Image.Image:
+def mask_background_from_trimap(trimap: Image.Image, dilate: int = 5) -> Image.Image:
+    """
+    Inpaint mask: ONLY background is 255.
+    Boundary (2) and foreground (1) are protected (0).
+    """
     t = _trimap_as_uint8(trimap)
+
     m = np.zeros_like(t, dtype=np.uint8)
-    m[(t == 2) | (t == 3)] = 255  # mask border+background
+    m[t == 3] = 255  # background only
+
     if dilate and dilate > 0:
         k = np.ones((int(dilate), int(dilate)), np.uint8)
         m = cv2.dilate(m, k, iterations=1)
+
+    # protect fg + boundary explicitly (important after dilation)
+    m[(t == 1) | (t == 2)] = 0
     return Image.fromarray(m.astype(np.uint8)).convert("L")
 
 
-def trimap_to_fg_alpha(trimap: Image.Image, size: int, feather: int = 11) -> np.ndarray:
+def trimap_to_fg_alpha(trimap: Image.Image, size: int, feather: int = 7) -> np.ndarray:
+    """
+    Alpha for compositing: treat boundary as FG to avoid mixing generated bg into the pet.
+    """
     t = _trimap_as_uint8(trimap)
 
     alpha = np.zeros_like(t, dtype=np.float32)
-    alpha[t == 1] = 1.0      # pet
-    alpha[t == 2] = 0.5      # boundary/unknown
-    alpha[t == 3] = 0.0      # background
+    alpha[(t == 1) | (t == 2)] = 1.0  # fg + boundary
+    alpha[t == 3] = 0.0               # bg
 
     alpha = cv2.resize(alpha, (int(size), int(size)), interpolation=cv2.INTER_NEAREST)
 
@@ -43,7 +54,6 @@ def trimap_to_fg_alpha(trimap: Image.Image, size: int, feather: int = 11) -> np.
         alpha = cv2.GaussianBlur(alpha, (k, k), 0)
 
     return np.clip(alpha, 0.0, 1.0)
-
 
 
 def composite_fg_bg(orig: Image.Image, gen: Image.Image, alpha_fg: np.ndarray) -> Image.Image:

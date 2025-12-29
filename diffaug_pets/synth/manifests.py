@@ -75,11 +75,11 @@ def generate_manifest_small_edit(
         take = min(int(n_seed_images_per_class), len(avail))
         seed_idxs = rng.sample(avail, take)
         for si, midx in enumerate(seed_idxs):
-            img, _trimap, y, uid = mat_ds[int(midx)]
+            img, trimap, y, uid = mat_ds[int(midx)]
             y = int(y); uid = int(uid)
             for k in range(int(n_variations_per_seed)):
                 seed = int(base_seed + 100000 * y + 1000 * uid + 10 * k + 123)
-                out = augmenter.small_edit(img, y, seed=seed)
+                out = augmenter.small_edit_fg_only(img, trimap, y, seed=seed)
                 p = syn_root / "small_edit" / class_names[y] / f"uid{uid}_s{si}_k{k}.png"
                 save_img(out, p)
                 rows.append({"path": str(p), "y": y, "class_name": class_names[y], "method": "small_edit", "uid": uid, "seed": seed})
